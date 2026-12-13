@@ -2,7 +2,7 @@
 
 A two-site enterprise network lab: an HQ and a branch office connected over a WAN, with shared internet access through an ISP. It uses VLAN segmentation, LACP EtherChannels, Layer 3 switching, OSPF, PAT, DHCP, ACLs, SSHv2, port security and centralized Syslog/TFTP.
 
-![Topology](topology/topology.png)
+![Topology](topology/Topology.png)
 
 ## What it demonstrates
 
@@ -31,7 +31,7 @@ A company has a headquarters and a branch office. HQ has Sales, Finance, Servers
 | Branch | 50 | Guests | 172.16.50.0/24 |
 | Branch | 99 | Management | 172.16.99.0/24 |
 
-Links: HQ-R1 to HQ-SW `10.0.1.0/30`, BR-R2 to BR-SW `10.0.2.0/30`, HQ-R1 to BR-R2 (WAN) `10.0.0.0/30`, HQ-R1 to ISP `203.0.113.16/30`. Loopbacks `10.255.0.1` to `10.255.0.4` (routers and multilayer switches), `8.8.8.8` on the ISP. The full tables are in the [documentation PDF](docs/Network_Project_Documentation.pdf).
+Links: HQ-R1 to HQ-SW `10.0.1.0/30`, BR-R2 to BR-SW `10.0.2.0/30`, HQ-R1 to BR-R2 (WAN) `10.0.0.0/30`, HQ-R1 to ISP `203.0.113.16/30`. Loopbacks `10.255.0.1` to `10.255.0.4` (routers and multilayer switches), `8.8.8.8` on the ISP. The full tables are in the [documentation PDF](Network_Project_Documentation.pdf).
 
 ## How to use
 
