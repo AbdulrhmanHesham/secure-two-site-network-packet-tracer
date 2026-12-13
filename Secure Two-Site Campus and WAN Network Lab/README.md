@@ -2,7 +2,7 @@
 
 A two-site enterprise network lab: an HQ and a branch office connected over a WAN, with shared internet access through an ISP. It uses VLAN segmentation, LACP EtherChannels, Layer 3 switching, OSPF, PAT, DHCP, ACLs, SSHv2, port security and centralized Syslog/TFTP.
 
-![Topology](topology/Topology.png)
+![Topology](Topology.png)
 
 ## What it demonstrates
 
