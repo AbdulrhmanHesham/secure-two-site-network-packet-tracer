@@ -1,0 +1,126 @@
+! HQ-SW - see network_configs.txt header for notes
+enable
+configure terminal
+ip routing
+hostname HQ-SW
+
+vlan 10
+ name Sales
+vlan 20
+ name Finance
+vlan 30
+ name Servers
+vlan 99
+ name Management
+vlan 999
+ name Native
+vlan 666
+ name Blackhole
+
+! ---- EtherChannels to access switches (LACP active) ----
+interface range fastEthernet0/1-2
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,99
+ channel-group 1 mode active
+interface range fastEthernet0/3-4
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 20,99
+ channel-group 2 mode active
+interface range fastEthernet0/5-6
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 30,99
+ channel-group 3 mode active
+interface range fastEthernet0/7-8
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 99
+ channel-group 4 mode active
+
+! ---- SVIs (inter-VLAN routing) ----
+interface vlan 10
+ ip address 192.168.10.1 255.255.255.0
+ no shutdown
+interface vlan 20
+ ip address 192.168.20.1 255.255.255.0
+ no shutdown
+interface vlan 30
+ ip address 192.168.30.1 255.255.255.0
+ no shutdown
+interface vlan 99
+ ip address 192.168.99.1 255.255.255.0
+ no shutdown
+interface loopback0
+ ip address 10.255.0.3 255.255.255.255
+ no shutdown
+
+! ---- Routed link to HQ-R1 ----
+interface gigabitEthernet0/1
+ no switchport
+ ip address 10.0.1.2 255.255.255.252
+ ip ospf network point-to-point
+ no shutdown
+
+! ---- OSPF ----
+router ospf 1
+ router-id 10.255.0.3
+ passive-interface vlan 10
+ passive-interface vlan 20
+ passive-interface vlan 30
+ passive-interface vlan 99
+ network 192.168.10.0 0.0.0.255 area 0
+ network 192.168.20.0 0.0.0.255 area 0
+ network 192.168.30.0 0.0.0.255 area 0
+ network 192.168.99.0 0.0.0.255 area 0
+ network 10.0.1.0 0.0.0.3 area 0
+ network 10.255.0.3 0.0.0.0 area 0
+exit
+
+! ---- DHCP (VLAN 30 and 99 stay static) ----
+ip dhcp excluded-address 192.168.10.1 192.168.10.9
+ip dhcp excluded-address 192.168.20.1 192.168.20.9
+ip dhcp pool SALES-HQ
+ network 192.168.10.0 255.255.255.0
+ default-router 192.168.10.1
+ dns-server 8.8.8.8
+exit
+ip dhcp pool FINANCE-HQ
+ network 192.168.20.0 255.255.255.0
+ default-router 192.168.20.1
+ dns-server 8.8.8.8
+exit
+
+! ---- Syslog and NTP ----
+service timestamps log datetime msec
+service timestamps debug datetime msec
+logging host 192.168.30.2
+logging trap informational
+logging source-interface loopback0
+ntp server 192.168.30.3
+
+! ---- SSH (management VLAN only) ----
+ip domain-name lab.local
+crypto key generate rsa modulus 1024
+ip ssh version 2
+username admin privilege 15 secret Admin@123
+ip access-list standard MGMT-ONLY
+ permit 192.168.99.0 0.0.0.255
+line vty 0 15
+ transport input ssh
+ login local
+ access-class MGMT-ONLY in
+exit
+
+end
+copy running-config startup-config
+
+! ---- TFTP backup (run from privileged EXEC, not config mode) ----
+! copy running-config tftp
+! Address or name of remote host []? 192.168.30.4
+! Destination filename [HQ-SW-confg]? (press Enter)

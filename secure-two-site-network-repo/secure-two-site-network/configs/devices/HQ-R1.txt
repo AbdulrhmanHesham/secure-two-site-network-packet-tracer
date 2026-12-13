@@ -1,0 +1,74 @@
+! HQ-R1 - see network_configs.txt header for notes
+enable
+configure terminal
+hostname HQ-R1
+
+interface gigabitEthernet0/0/0
+ ip address 10.0.1.1 255.255.255.252
+ ip ospf network point-to-point
+ ip nat inside
+ no shutdown
+interface serial0/1/0
+ ip address 10.0.0.1 255.255.255.252
+ ! clock rate 64000      <-- only if this end is the DCE (check: show controllers s0/1/0)
+ ip nat inside
+ no shutdown
+interface serial0/1/1
+ ip address 203.0.113.17 255.255.255.252
+ ! clock rate 64000      <-- only if this end is the DCE (check: show controllers s0/1/1)
+ ip nat outside
+ no shutdown
+interface loopback0
+ ip address 10.255.0.1 255.255.255.255
+ no shutdown
+
+! ---- Default route to ISP ----
+ip route 0.0.0.0 0.0.0.0 203.0.113.18
+
+! ---- OSPF (ISP link is NOT advertised) ----
+router ospf 1
+ router-id 10.255.0.1
+ passive-interface serial0/1/1
+ network 10.0.0.0 0.0.0.3 area 0
+ network 10.0.1.0 0.0.0.3 area 0
+ network 10.255.0.1 0.0.0.0 area 0
+ default-information originate
+exit
+
+! ---- PAT: internet for Sales/Finance (HQ) and Sales/Guests (Branch) only ----
+ip access-list standard NAT-INSIDE
+ 10 permit 192.168.10.0 0.0.0.255
+ 20 permit 192.168.20.0 0.0.0.255
+ 30 permit 172.16.10.0 0.0.0.255
+ 40 permit 172.16.50.0 0.0.0.255
+exit
+ip nat inside source list NAT-INSIDE interface serial0/1/1 overload
+
+! ---- Syslog and NTP ----
+service timestamps log datetime msec
+service timestamps debug datetime msec
+logging host 192.168.30.2
+logging trap informational
+logging source-interface loopback0
+ntp server 192.168.30.3
+
+! ---- SSH (management VLAN only) ----
+ip domain-name lab.local
+crypto key generate rsa modulus 1024
+ip ssh version 2
+username admin privilege 15 secret Admin@123
+ip access-list standard MGMT-ONLY
+ permit 192.168.99.0 0.0.0.255
+line vty 0 4
+ transport input ssh
+ login local
+ access-class MGMT-ONLY in
+exit
+
+end
+copy running-config startup-config
+
+! ---- TFTP backup (run from privileged EXEC, not config mode) ----
+! copy running-config tftp
+! Address or name of remote host []? 192.168.30.4
+! Destination filename [HQ-R1-confg]? (press Enter)

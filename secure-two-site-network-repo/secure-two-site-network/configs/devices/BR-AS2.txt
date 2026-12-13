@@ -1,0 +1,75 @@
+! BR-AS2 - see network_configs.txt header for notes
+enable
+configure terminal
+hostname BR-AS2
+
+vlan 10
+ name Sales
+vlan 50
+ name Guests
+vlan 99
+ name Management
+vlan 999
+ name Native
+vlan 666
+ name Blackhole
+
+! ---- Uplink: LACP passive, native VLAN 999 ----
+interface range fastEthernet0/3-4
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 50,99
+ channel-group 2 mode passive
+
+! ---- Access ports ----
+interface range fastEthernet0/1-2, fastEthernet0/5-7
+ switchport mode access
+ switchport access vlan 50
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+
+! ---- Unused ports: shut down and parked in Blackhole VLAN 666 ----
+interface range fastEthernet0/8-24, gigabitEthernet0/1-2
+ switchport mode access
+ switchport access vlan 666
+ shutdown
+
+! ---- Management ----
+interface vlan 99
+ ip address 172.16.99.3 255.255.255.0
+ no shutdown
+exit
+ip default-gateway 172.16.99.1
+
+! ---- Syslog and NTP ----
+service timestamps log datetime msec
+service timestamps debug datetime msec
+logging host 192.168.30.2
+logging trap informational
+logging source-interface vlan 99
+ntp server 192.168.30.3
+
+! ---- SSH (management VLAN only) ----
+ip domain-name lab.local
+crypto key generate rsa modulus 1024
+ip ssh version 2
+username admin privilege 15 secret Admin@123
+ip access-list standard MGMT-ONLY
+ permit 192.168.99.0 0.0.0.255
+line vty 0 15
+ transport input ssh
+ login local
+ access-class MGMT-ONLY in
+exit
+
+end
+copy running-config startup-config
+
+! ---- TFTP backup (run from privileged EXEC, not config mode) ----
+! copy running-config tftp
+! Address or name of remote host []? 192.168.30.4
+! Destination filename [BR-AS2-confg]? (press Enter)

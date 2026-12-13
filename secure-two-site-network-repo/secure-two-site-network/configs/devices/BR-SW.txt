@@ -1,0 +1,122 @@
+! BR-SW - see network_configs.txt header for notes
+enable
+configure terminal
+ip routing
+hostname BR-SW
+
+vlan 10
+ name Sales
+vlan 50
+ name Guests
+vlan 99
+ name Management
+vlan 999
+ name Native
+vlan 666
+ name Blackhole
+
+! ---- EtherChannels to access switches (LACP active) ----
+interface range fastEthernet0/1-2
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,99
+ channel-group 1 mode active
+interface range fastEthernet0/3-4
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 50,99
+ channel-group 2 mode active
+
+! ---- SVIs (inter-VLAN routing) ----
+interface vlan 10
+ ip address 172.16.10.1 255.255.255.0
+ no shutdown
+interface vlan 50
+ ip address 172.16.50.1 255.255.255.0
+ ip access-group GUEST-ONLY in
+ ip access-group TO-GUESTS out
+ no shutdown
+interface vlan 99
+ ip address 172.16.99.1 255.255.255.0
+ no shutdown
+interface loopback0
+ ip address 10.255.0.4 255.255.255.255
+ no shutdown
+
+! ---- Routed link to BR-R2 ----
+interface gigabitEthernet0/1
+ no switchport
+ ip address 10.0.2.2 255.255.255.252
+ ip ospf network point-to-point
+ no shutdown
+
+! ---- OSPF ----
+router ospf 1
+ router-id 10.255.0.4
+ passive-interface vlan 10
+ passive-interface vlan 50
+ passive-interface vlan 99
+ network 172.16.10.0 0.0.0.255 area 0
+ network 172.16.50.0 0.0.0.255 area 0
+ network 172.16.99.0 0.0.0.255 area 0
+ network 10.0.2.0 0.0.0.3 area 0
+ network 10.255.0.4 0.0.0.0 area 0
+exit
+
+! ---- Guest inbound ACL: DHCP + ping to 8.8.8.8 only ----
+ip access-list extended GUEST-ONLY
+ permit udp any eq bootpc any eq bootps
+ permit icmp 172.16.50.0 0.0.0.255 host 8.8.8.8
+ deny ip any any
+exit
+
+! ---- Guest outbound ACL: nothing may reach guests except ping replies from 8.8.8.8 ----
+ip access-list extended TO-GUESTS
+ permit icmp host 8.8.8.8 172.16.50.0 0.0.0.255 echo-reply
+ deny ip any any
+exit
+
+! ---- DHCP (VLAN 99 stays static) ----
+ip dhcp excluded-address 172.16.10.1 172.16.10.9
+ip dhcp excluded-address 172.16.50.1 172.16.50.9
+ip dhcp pool SALES-BR
+ network 172.16.10.0 255.255.255.0
+ default-router 172.16.10.1
+ dns-server 8.8.8.8
+exit
+ip dhcp pool GUESTS-BR
+ network 172.16.50.0 255.255.255.0
+ default-router 172.16.50.1
+ dns-server 8.8.8.8
+exit
+
+! ---- Syslog and NTP ----
+service timestamps log datetime msec
+service timestamps debug datetime msec
+logging host 192.168.30.2
+logging trap informational
+logging source-interface loopback0
+ntp server 192.168.30.3
+
+! ---- SSH (management VLAN only) ----
+ip domain-name lab.local
+crypto key generate rsa modulus 1024
+ip ssh version 2
+username admin privilege 15 secret Admin@123
+ip access-list standard MGMT-ONLY
+ permit 192.168.99.0 0.0.0.255
+line vty 0 15
+ transport input ssh
+ login local
+ access-class MGMT-ONLY in
+exit
+
+end
+copy running-config startup-config
+
+! ---- TFTP backup (run from privileged EXEC, not config mode) ----
+! copy running-config tftp
+! Address or name of remote host []? 192.168.30.4
+! Destination filename [BR-SW-confg]? (press Enter)
